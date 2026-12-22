@@ -1023,6 +1023,18 @@ pub struct JepaShimEngine {
     tap_runner: Option<MultiTapRunner>,
 }
 
+/// Loads DINOv3 / 360-JEPA `VitWeights` from either `.safetensors` or GGUF v2/v3 (`.gguf`),
+/// auto-detecting the container format via magic bytes / file extension.
+pub fn load_vit_weights(path: &Path) -> Result<VitWeights> {
+    if crate::gguf::is_gguf_path(path) {
+        crate::gguf::load_vit_weights_from_gguf(path)
+    } else {
+        VitWeights::from_safetensors(path)
+            .map(|(weights, _)| weights)
+            .with_context(|| format!("load SafeTensors ViT weights {}", path.display()))
+    }
+}
+
 impl JepaShimEngine {
     pub fn from_weights(gpu: JepaGpu, model_id: String, weights: VitWeights) -> Result<Self> {
         let engine = VitEngine::new(gpu.clone(), &weights)?;
@@ -1035,10 +1047,14 @@ impl JepaShimEngine {
         })
     }
 
-    pub fn from_safetensors(gpu: JepaGpu, model_id: String, path: &Path) -> Result<Self> {
-        let (weights, _) = VitWeights::from_safetensors(path)
-            .with_context(|| format!("load ViT weights {}", path.display()))?;
+    /// Loads backbone weights from `.safetensors` or GGUF v2/v3 (`.gguf`).
+    pub fn from_file(gpu: JepaGpu, model_id: String, path: &Path) -> Result<Self> {
+        let weights = load_vit_weights(path)?;
         Self::from_weights(gpu, model_id, weights)
+    }
+
+    pub fn from_safetensors(gpu: JepaGpu, model_id: String, path: &Path) -> Result<Self> {
+        Self::from_file(gpu, model_id, path)
     }
 
     pub fn arch(&self) -> VitArch {

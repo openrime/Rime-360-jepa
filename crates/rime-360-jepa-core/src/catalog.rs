@@ -71,6 +71,7 @@ pub struct DiscoveredModel {
     pub id: String,
     pub name: String,
     pub arch: String,
+    pub filename: String,
     pub origin: ModelOrigin,
     pub local_path: Option<PathBuf>,
     pub expected_bytes: Option<u64>,
@@ -82,6 +83,15 @@ pub struct DiscoveredModel {
 impl DiscoveredModel {
     pub fn is_cached(&self) -> bool {
         self.local_path.as_ref().is_some_and(|p| p.is_file())
+    }
+
+    /// Short weight format label (`GGUF` or `SafeTensors`).
+    pub fn format_tag(&self) -> &'static str {
+        if self.filename.to_ascii_lowercase().ends_with(".gguf") {
+            "GGUF"
+        } else {
+            "SafeTensors"
+        }
     }
 }
 
@@ -162,7 +172,8 @@ pub fn load_catalog(models_root: &Path) -> Result<ModelCatalog> {
     Ok(catalog)
 }
 
-/// Lists all catalog pretrained models (annotated with cache state) plus discovered local `models/finetuned/*.safetensors`.
+/// Lists all catalog pretrained models (annotated with cache state) plus discovered local
+/// `models/finetuned/*.{safetensors,gguf}` backbones.
 pub fn list_available_models(models_root: &Path) -> Result<Vec<DiscoveredModel>> {
     let catalog = load_catalog(models_root)?;
     let mut out = Vec::new();
@@ -174,6 +185,7 @@ pub fn list_available_models(models_root: &Path) -> Result<Vec<DiscoveredModel>>
             id: entry.id,
             name: entry.name,
             arch: entry.arch,
+            filename: entry.filename,
             origin: ModelOrigin::PretrainedCatalog,
             local_path,
             expected_bytes: Some(entry.bytes),
@@ -183,7 +195,7 @@ pub fn list_available_models(models_root: &Path) -> Result<Vec<DiscoveredModel>>
         });
     }
 
-    // Auto-discover user fine-tuned backbones in `models/finetuned/`
+    // Auto-discover user fine-tuned backbones in `models/finetuned/` (.safetensors and .gguf)
     let finetuned_dir = models_root.join("finetuned");
     if finetuned_dir.is_dir() {
         let mut files: Vec<PathBuf> = fs::read_dir(&finetuned_dir)?
@@ -191,17 +203,38 @@ pub fn list_available_models(models_root: &Path) -> Result<Vec<DiscoveredModel>>
             .map(|e| e.path())
             .filter(|p| {
                 p.is_file()
-                    && p.extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("safetensors"))
+                    && p.extension().is_some_and(|e| {
+                        e.eq_ignore_ascii_case("safetensors") || e.eq_ignore_ascii_case("gguf")
+                    })
             })
             .collect();
         files.sort();
-        for path in files {
+
+        let mut stem_counts: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
+        for path in &files {
             let stem = path
                 .file_stem()
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
+            *stem_counts.entry(stem).or_insert(0) += 1;
+        }
+
+        for path in files {
+            let file_name = path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let stem = path
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned();
+            let is_gguf = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("gguf"));
             let arch = infer_arch_hint(&stem);
             let default_taps = if arch == "vit-l" {
                 vec![6, 12, 18, 24]
@@ -209,10 +242,21 @@ pub fn list_available_models(models_root: &Path) -> Result<Vec<DiscoveredModel>>
                 vec![3, 6, 9, 12]
             };
             let bytes = path.metadata().map(|m| m.len()).ok();
+            let unique_id = if stem_counts.get(&stem).copied().unwrap_or(0) > 1 {
+                format!("finetuned/{file_name}")
+            } else {
+                format!("finetuned/{stem}")
+            };
+            let display = if is_gguf {
+                format!("Finetuned · {stem} (GGUF)")
+            } else {
+                format!("Finetuned · {stem}")
+            };
             out.push(DiscoveredModel {
-                id: format!("finetuned/{stem}"),
-                name: format!("Finetuned · {stem}"),
+                id: unique_id,
+                name: display,
                 arch,
+                filename: file_name,
                 origin: ModelOrigin::LocalFinetuned,
                 local_path: Some(path),
                 expected_bytes: bytes,
@@ -274,7 +318,8 @@ pub fn list_local_heads(models_root: &Path) -> Result<Vec<DiscoveredHead>> {
     Ok(out)
 }
 
-/// Resolves a model argument that may be either an existing `.safetensors` path or a catalog/finetuned ID.
+/// Resolves a model argument that may be an existing `.safetensors`/`.gguf` path,
+/// a catalog/finetuned ID, or an exact catalog filename.
 ///
 /// When `auto_download` is `true` and the model is a catalog ID not yet cached locally,
 /// streams and SHA-256 verifies it automatically.
@@ -293,7 +338,7 @@ pub fn resolve_model_path(
     let models = list_available_models(models_root)?;
     let found = models
         .iter()
-        .find(|m| m.id == spec || m.id.ends_with(&format!("/{spec}")))
+        .find(|m| m.id == spec || m.filename == spec || m.id.ends_with(&format!("/{spec}")))
         .with_context(|| {
             let known: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
             format!("unknown model '{spec}'; available: {}", known.join(", "))
@@ -335,7 +380,7 @@ pub fn download_catalog_model(
         .pretrained
         .iter()
         .chain(catalog.finetuned.iter())
-        .find(|m| m.id == model_id)
+        .find(|m| m.id == model_id || m.filename == model_id)
         .with_context(|| format!("model '{model_id}' not found in catalog.json"))?;
 
     let target_dir = models_root.join("pretrained");
@@ -461,20 +506,31 @@ mod tests {
     use std::io::Cursor;
 
     #[test]
-    fn embedded_catalog_has_three_verified_pretrained_entries() -> Result<()> {
+    fn embedded_catalog_has_verified_safetensors_and_gguf_pretrained_entries() -> Result<()> {
         let dir = std::env::temp_dir().join(format!("jepa-cat-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("finetuned"))?;
         fs::create_dir_all(dir.join("heads"))?;
         fs::write(dir.join("finetuned/custom-vitb16.safetensors"), b"dummy")?;
+        fs::write(dir.join("finetuned/custom-vits16-q8_0.gguf"), b"GGUF")?;
         fs::write(dir.join("heads/pano_derain_vits.safetensors"), b"dummy")?;
 
         let models = list_available_models(&dir)?;
-        assert_eq!(models.len(), 4);
+        assert_eq!(models.len(), 7);
         assert_eq!(models[0].id, "360-jepa-c-distill-vits16");
         assert_eq!(models[0].expected_bytes, Some(86_407_576));
-        assert_eq!(models[3].origin, ModelOrigin::LocalFinetuned);
-        assert_eq!(models[3].arch, "vit-b");
+        assert_eq!(models[0].format_tag(), "SafeTensors");
+        assert_eq!(models[1].id, "360-jepa-c-distill-vits16-f16");
+        assert_eq!(models[1].expected_bytes, Some(43_339_136));
+        assert_eq!(models[1].format_tag(), "GGUF");
+        assert_eq!(models[2].id, "360-jepa-c-distill-vits16-q8_0");
+        assert_eq!(models[2].expected_bytes, Some(23_432_576));
+        assert_eq!(models[2].format_tag(), "GGUF");
+        assert_eq!(models[5].origin, ModelOrigin::LocalFinetuned);
+        assert_eq!(models[5].arch, "vit-b");
+        assert_eq!(models[6].origin, ModelOrigin::LocalFinetuned);
+        assert_eq!(models[6].format_tag(), "GGUF");
+        assert_eq!(models[6].arch, "vit-s");
 
         let heads = list_local_heads(&dir)?;
         assert_eq!(heads.len(), 1);

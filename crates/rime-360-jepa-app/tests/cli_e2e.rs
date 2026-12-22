@@ -41,7 +41,18 @@ fn cli_models_list_and_stitch_work_headless() -> Result<()> {
         String::from_utf8_lossy(&out.stderr)
     );
     let list_json: serde_json::Value = serde_json::from_slice(&out.stdout)?;
-    assert!(list_json["models"].as_array().unwrap().len() >= 3);
+    let models = list_json["models"].as_array().unwrap();
+    assert!(models.len() >= 5);
+    assert!(
+        models
+            .iter()
+            .any(|m| m["id"] == "360-jepa-c-distill-vits16-f16" && m["format"] == "GGUF")
+    );
+    assert!(
+        models
+            .iter()
+            .any(|m| m["id"] == "360-jepa-c-distill-vits16-q8_0" && m["format"] == "GGUF")
+    );
 
     // 2. stitch a synthetic 2:1 ERP image -> output PNG
     let src_img = dir.join("input_erp.png");

@@ -244,7 +244,7 @@ fn worker_loop(
                                 progress,
                             });
                         })?;
-                    JepaShimEngine::from_safetensors(gpu, model_spec.clone(), &path)
+                    JepaShimEngine::from_file(gpu, model_spec.clone(), &path)
                 })();
                 match load_res {
                     Ok(shim) => {

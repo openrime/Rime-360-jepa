@@ -13,7 +13,35 @@
       "source_release": "jethac/jepa360-vk@v0.1.0",
       "default_tap_layers": [3, 6, 9, 12],
       "equivariance_cos": 0.90465,
-      "notes": "Distilled ViT-S/16 (D=384, L=12, H=6), fast interactive real-time backbone."
+      "notes": "Distilled ViT-S/16 (D=384, L=12, H=6, FP32 SafeTensors), fast interactive real-time backbone."
+    },
+    {
+      "id": "360-jepa-c-distill-vits16-f16",
+      "name": "360-JEPA-C Distill ViT-S/16 (GGUF v3 F16)",
+      "arch": "vit-s",
+      "filename": "360-jepa-c-distill-vits16-f16.gguf",
+      "url": "https://github.com/jethac/jepa360-vk/releases/download/v0.1.0/360-jepa-c-distill-vits16-f16.gguf",
+      "bytes": 43339136,
+      "sha256": "a3ca009b9acf134056842e2be37ac7699ec17ca93ee6d81f3add550691e9b1b8",
+      "license": "Apache-2.0",
+      "source_release": "jethac/jepa360-vk@v0.1.0",
+      "default_tap_layers": [3, 6, 9, 12],
+      "equivariance_cos": 0.90465,
+      "notes": "GGUF v3 (F16 + F32 norms/biases, 41.3 MiB, cos_sim=1.000002 vs FP32) distilled ViT-S/16."
+    },
+    {
+      "id": "360-jepa-c-distill-vits16-q8_0",
+      "name": "360-JEPA-C Distill ViT-S/16 (GGUF v3 Q8_0)",
+      "arch": "vit-s",
+      "filename": "360-jepa-c-distill-vits16-q8_0.gguf",
+      "url": "https://github.com/jethac/jepa360-vk/releases/download/v0.1.0/360-jepa-c-distill-vits16-q8_0.gguf",
+      "bytes": 23432576,
+      "sha256": "80fedf08a178745be0c65205332ea274da270f2d6abbb65620399579af92e128",
+      "license": "Apache-2.0",
+      "source_release": "jethac/jepa360-vk@v0.1.0",
+      "default_tap_layers": [3, 6, 9, 12],
+      "equivariance_cos": 0.90465,
+      "notes": "GGUF v3 (Q8_0 2D projections, 22.4 MiB, cos_sim=0.999785 vs FP32) compact distilled ViT-S/16."
     },
     {
       "id": "360-jepa-c-distill-vitb16",

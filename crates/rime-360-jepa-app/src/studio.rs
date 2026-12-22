@@ -952,10 +952,14 @@ impl StudioApp {
             .show_ui(ui, |ui| {
                 for m in &self.catalog_models {
                     let tag = if m.is_cached() { "CACHED" } else { "DL" };
+                    let size = m
+                        .expected_bytes
+                        .map(|b| format!(" · {:.1} MiB", b as f64 / (1024.0 * 1024.0)))
+                        .unwrap_or_default();
                     ui.selectable_value(
                         &mut self.selected_model_spec,
                         m.id.clone(),
-                        format!("[{tag}] {} ({})", m.id, m.arch),
+                        format!("[{tag}] {} ({} · {}{size})", m.id, m.arch, m.format_tag()),
                     );
                 }
                 ui.separator();
