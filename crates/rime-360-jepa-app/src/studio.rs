@@ -1870,3 +1870,27 @@ impl eframe::App for StudioApp {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn builtin_fonts_cover_all_studio_ui_symbols() {
+        let ctx = egui::Context::default();
+        let symbols = ['°', '±', '·', '×', 'Δ', 'α', '–', '↔', '▶', '◀'];
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            ui.fonts_mut(|fonts| {
+                for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                    let font_id = egui::FontId::new(14.0, family.clone());
+                    for ch in symbols {
+                        assert!(
+                            fonts.has_glyph(&font_id, ch),
+                            "missing glyph for {ch:?} (U+{:04X}) in {family:?}",
+                            ch as u32
+                        );
+                    }
+                }
+            });
+        });
+        out.textures_delta.clear();
+    }
+}
