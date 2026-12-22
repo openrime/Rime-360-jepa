@@ -284,5 +284,12 @@ jobs:
             if [[ "$IS_DRAFT" == "true" ]]; then
               CREATE_ARGS+=(--draft)
             fi
-            gh release create "$RELEASE_TAG" "${CREATE_ARGS[@]}" "${ASSETS[@]}"
+            if ! gh release create "$RELEASE_TAG" "${CREATE_ARGS[@]}" "${ASSETS[@]}"; then
+              if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                echo "Release $RELEASE_TAG was created concurrently; uploading CLI assets..."
+                gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${ASSETS[@]}"
+              else
+                exit 1
+              fi
+            fi
           fi
