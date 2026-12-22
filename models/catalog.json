@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "pretrained": [
+    {
+      "id": "360-jepa-c-distill-vits16",
+      "name": "360-JEPA-C Distill ViT-S/16",
+      "arch": "vit-s",
+      "filename": "360-jepa-c-distill-vits16.safetensors",
+      "url": "https://github.com/jethac/jepa360-vk/releases/download/v0.1.0/360-jepa-c-distill-vits16.safetensors",
+      "bytes": 86407576,
+      "sha256": "f3768f55ddcef9389b787c63b731e61618a9046f7e1cf807b195b396cab74746",
+      "license": "Apache-2.0",
+      "source_release": "jethac/jepa360-vk@v0.1.0",
+      "default_tap_layers": [3, 6, 9, 12],
+      "equivariance_cos": 0.90465,
+      "notes": "Distilled ViT-S/16 (D=384, L=12, H=6), fast interactive real-time backbone."
+    },
+    {
+      "id": "360-jepa-c-distill-vitb16",
+      "name": "360-JEPA-C Distill ViT-B/16",
+      "arch": "vit-b",
+      "filename": "360-jepa-c-distill-vitb16.safetensors",
+      "url": "https://github.com/jethac/jepa360-vk/releases/download/v0.1.0/360-jepa-c-distill-vitb16.safetensors",
+      "bytes": 342663384,
+      "sha256": "f15158000e5c9fc1e7f8c8f1421e49cc8a5799b6875ed421d5fd0c72396e8595",
+      "license": "Apache-2.0",
+      "source_release": "jethac/jepa360-vk@v0.1.0",
+      "default_tap_layers": [3, 6, 9, 12],
+      "equivariance_cos": 0.89214,
+      "notes": "Distilled ViT-B/16 (D=768, L=12, H=12), balanced speed and feature capacity."
+    },
+    {
+      "id": "360-jepa-c-mit-vjepa2-vitl16",
+      "name": "360-JEPA-C MIT V-JEPA2 ViT-L/16",
+      "arch": "vit-l",
+      "filename": "360-jepa-c-mit-vjepa2-vitl16.safetensors",
+      "url": "https://github.com/jethac/jepa360-vk/releases/download/v0.1.0/360-jepa-c-mit-vjepa2-vitl16.safetensors",
+      "bytes": 1215579192,
+      "sha256": "abf48431ba633e911b76feb5788ab734b44fbf61f8945172efc85a2cde894e1c",
+      "license": "MIT",
+      "source_release": "jethac/jepa360-vk@v0.1.0",
+      "default_tap_layers": [6, 12, 18, 24],
+      "equivariance_cos": 0.95143,
+      "notes": "MIT-licensed V-JEPA 2 ViT-L/16 (D=1024, L=24, H=16) adapted to 360-JEPA."
+    }
+  ],
+  "heads": [],
+  "finetuned": []
+}

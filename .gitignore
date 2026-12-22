@@ -1,0 +1,38 @@
+/target/
+*.rs.bk
+*.pdb
+
+# Large model weights and partial downloads (models/ stays empty in git)
+*.safetensors
+*.gguf
+*.onnx
+*.pth
+*.pt
+*.ckpt
+*.bin
+*.part
+
+# Local media recordings and capture runs
+*.rimv
+*.lrp
+*.insv
+*.osv
+*.mp4
+*.mov
+*.mkv
+*.rrd
+*.npz
+*.log
+*.zip
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Local user extensions and calibration overrides
+/extensions/
+/profiles/
+/runs/
+/tmp/
+.DS_Store
+Thumbs.db
