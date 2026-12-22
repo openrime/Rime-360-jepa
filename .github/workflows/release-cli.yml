@@ -1,0 +1,272 @@
+name: Release CLI
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.0). Leave empty for a dry-run build without creating a GitHub Release.'
+        required: false
+        type: string
+        default: ''
+      prerelease:
+        description: 'Mark GitHub Release as a prerelease'
+        required: false
+        type: boolean
+        default: false
+      draft:
+        description: 'Create GitHub Release as a draft'
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - '.github/workflows/release-cli.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'crates/rime-360-jepa-app/Cargo.toml'
+      - 'crates/rime-360-jepa-app/src/bin/rime-360-jepa-cli.rs'
+      - 'crates/rime-360-jepa-app/src/lib.rs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cli-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_RELEASE_STRIP: symbols
+
+jobs:
+  prepare:
+    name: Prepare Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      should_publish: ${{ steps.meta.outputs.should_publish }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      is_draft: ${{ steps.meta.outputs.is_draft }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve release tag and publish flags
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          FULL_SHA: ${{ github.sha }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          SHOULD_PUBLISH="false"
+          IS_PRERELEASE="false"
+          IS_DRAFT="false"
+
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            RELEASE_TAG="$REF_NAME"
+            SHOULD_PUBLISH="true"
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_TAG" ]]; then
+            RELEASE_TAG="$INPUT_TAG"
+            SHOULD_PUBLISH="true"
+            if [[ "$INPUT_PRERELEASE" == "true" ]]; then
+              IS_PRERELEASE="true"
+            fi
+            if [[ "$INPUT_DRAFT" == "true" ]]; then
+              IS_DRAFT="true"
+            fi
+          else
+            RELEASE_TAG="dev-${FULL_SHA:0:7}"
+          fi
+
+          if [[ "$SHOULD_PUBLISH" == "true" ]]; then
+            if [[ ! "$RELEASE_TAG" =~ ^v[0-9][0-9A-Za-z._-]*$ ]]; then
+              echo "::error::Invalid release tag '$RELEASE_TAG' (expected v<semver>, e.g. v0.1.0 or v0.1.0-rc.1)"
+              exit 1
+            fi
+            if [[ "$RELEASE_TAG" == *-* ]]; then
+              IS_PRERELEASE="true"
+            fi
+            CARGO_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+            TAG_BASE="${RELEASE_TAG#v}"
+            TAG_BASE="${TAG_BASE%%-*}"
+            if [[ "$TAG_BASE" != "$CARGO_VERSION" ]]; then
+              echo "::warning::Release tag '$RELEASE_TAG' (base $TAG_BASE) does not match Cargo.toml workspace version '$CARGO_VERSION'."
+            fi
+          fi
+
+          {
+            echo "release_tag=$RELEASE_TAG"
+            echo "should_publish=$SHOULD_PUBLISH"
+            echo "is_prerelease=$IS_PRERELEASE"
+            echo "is_draft=$IS_DRAFT"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved release_tag=$RELEASE_TAG should_publish=$SHOULD_PUBLISH is_prerelease=$IS_PRERELEASE is_draft=$IS_DRAFT"
+
+  build:
+    name: Build CLI (x86_64-pc-windows-msvc)
+    needs: prepare
+    runs-on: windows-latest
+    env:
+      TARGET: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: Build rime-360-jepa-cli (release, headless)
+        run: >-
+          cargo build --release --locked
+          --package rime-360-jepa-app
+          --no-default-features
+          --bin rime-360-jepa-cli
+          --target x86_64-pc-windows-msvc
+      - name: Package & smoke-test Windows CLI archive
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = "target\$env:TARGET\release\rime-360-jepa-cli.exe"
+          if (-not (Test-Path -LiteralPath $bin)) {
+            throw "Missing release binary: $bin"
+          }
+
+          $stageName = "rime-360-jepa-cli-$env:RELEASE_TAG-$env:TARGET"
+          $stageDir = Join-Path 'dist' $stageName
+          $archivePath = Join-Path 'dist' "$stageName.zip"
+          if (Test-Path -LiteralPath $stageDir) { Remove-Item -Recurse -Force -LiteralPath $stageDir }
+          if (Test-Path -LiteralPath $archivePath) { Remove-Item -Force -LiteralPath $archivePath }
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          Copy-Item -LiteralPath $bin -Destination (Join-Path $stageDir 'rime-360-jepa-cli.exe')
+          Copy-Item -LiteralPath 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md' -Destination $stageDir
+          Compress-Archive -Path $stageDir -DestinationPath $archivePath -Force
+
+          $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("rime-cli-smoke-" + [System.Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Force -Path $smokeDir | Out-Null
+          try {
+            Expand-Archive -LiteralPath $archivePath -DestinationPath $smokeDir -Force
+            $extractedBin = Join-Path $smokeDir "$stageName\rime-360-jepa-cli.exe"
+            $versionOut = & $extractedBin --version
+            if ($LASTEXITCODE -ne 0) { throw "--version exited with $LASTEXITCODE" }
+            Write-Host $versionOut
+            if ($versionOut -notmatch 'rime-360-jepa-cli') { throw "Unexpected --version output: $versionOut" }
+            & $extractedBin --help | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "--help exited with $LASTEXITCODE" }
+            Push-Location $smokeDir
+            try {
+              $jsonLines = & $extractedBin models list --json
+              if ($LASTEXITCODE -ne 0) { throw "models list --json exited with $LASTEXITCODE" }
+            } finally {
+              Pop-Location
+            }
+            $parsed = ($jsonLines -join "`n") | ConvertFrom-Json
+            if ($parsed.models.Count -lt 3) {
+              throw "Expected at least 3 embedded models, got $($parsed.models.Count)"
+            }
+            Write-Host "Smoke OK: $($parsed.models.Count) models"
+          } finally {
+            Remove-Item -Recurse -Force -LiteralPath $smokeDir -ErrorAction SilentlyContinue
+          }
+      - name: Upload CLI archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-archive-x86_64-pc-windows-msvc
+          path: dist/rime-360-jepa-cli-${{ needs.prepare.outputs.release_tag }}-x86_64-pc-windows-msvc.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  checksums:
+    name: Assemble Release Checksums
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows CLI archive
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cli-archive-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify archive and generate SHA256SUMS.txt
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          cd release-assets
+          WINDOWS_ASSET="rime-360-jepa-cli-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip"
+          test -f "$WINDOWS_ASSET"
+          sha256sum "$WINDOWS_ASSET" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Upload bundled release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: cli-release-bundle
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    needs: [prepare, checksums]
+    if: needs.prepare.outputs.should_publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download bundled release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: cli-release-bundle
+          path: release-assets
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET_SHA: ${{ github.sha }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          IS_DRAFT: ${{ needs.prepare.outputs.is_draft }}
+        run: |
+          set -euo pipefail
+          ASSETS=(
+            "release-assets/rime-360-jepa-cli-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip"
+            "release-assets/SHA256SUMS.txt"
+          )
+          for asset in "${ASSETS[@]}"; do
+            test -f "$asset"
+          done
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; uploading CLI assets..."
+            gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${ASSETS[@]}"
+          else
+            CREATE_ARGS=(
+              --repo "$GITHUB_REPOSITORY"
+              --title "rime-360-jepa-cli ${RELEASE_TAG}"
+              --generate-notes
+              --notes 'Prebuilt headless `rime-360-jepa-cli` binary for Windows (`x86_64-pc-windows-msvc`). Verify downloads with `SHA256SUMS.txt`.'
+            )
+            if [[ "$EVENT_NAME" == "push" ]]; then
+              CREATE_ARGS+=(--verify-tag)
+            else
+              CREATE_ARGS+=(--target "$TARGET_SHA")
+            fi
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              CREATE_ARGS+=(--prerelease)
+            fi
+            if [[ "$IS_DRAFT" == "true" ]]; then
+              CREATE_ARGS+=(--draft)
+            fi
+            gh release create "$RELEASE_TAG" "${CREATE_ARGS[@]}" "${ASSETS[@]}"
+          fi

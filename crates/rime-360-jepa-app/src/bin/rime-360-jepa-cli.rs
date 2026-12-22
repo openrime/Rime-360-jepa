@@ -20,6 +20,7 @@ use rime_360_jepa_pano::{MediaSource, StitchParams, stitch_erp_cpu};
 #[derive(Parser)]
 #[command(
     name = "rime-360-jepa-cli",
+    version,
     about = "Headless 360-JEPA panoramic stitching, feature encoding, restoration, perception, and evaluation CLI"
 )]
 struct Cli {

@@ -18,6 +18,19 @@ fn cli_models_list_and_stitch_work_headless() -> Result<()> {
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir)?;
 
+    // 0. --version reports package version
+    let ver = Command::new(cli_bin()).arg("--version").output()?;
+    assert!(
+        ver.status.success(),
+        "--version failed: {}",
+        String::from_utf8_lossy(&ver.stderr)
+    );
+    let ver_stdout = String::from_utf8_lossy(&ver.stdout);
+    assert!(
+        ver_stdout.contains(env!("CARGO_PKG_VERSION")),
+        "unexpected --version output: {ver_stdout}"
+    );
+
     // 1. models list --json
     let out = Command::new(cli_bin())
         .args(["models", "list", "--json"])
