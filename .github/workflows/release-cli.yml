@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v0.1.0). Leave empty for a dry-run build without creating a GitHub Release.'
+        description: 'Release tag to publish (e.g. v0.1.0). Defaults to v<Cargo.toml version> (or v<version>-pre.<sha> if prerelease).'
         required: false
         type: string
         default: ''
@@ -18,6 +18,11 @@ on:
         default: false
       draft:
         description: 'Create GitHub Release as a draft'
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Build and verify without creating or updating a GitHub Release'
         required: false
         type: boolean
         default: false
@@ -62,8 +67,10 @@ jobs:
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_PRERELEASE: ${{ inputs.prerelease }}
           INPUT_DRAFT: ${{ inputs.draft }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
+          CARGO_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           SHOULD_PUBLISH="false"
           IS_PRERELEASE="false"
           IS_DRAFT="false"
@@ -71,14 +78,24 @@ jobs:
           if [[ "$EVENT_NAME" == "push" ]]; then
             RELEASE_TAG="$REF_NAME"
             SHOULD_PUBLISH="true"
-          elif [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_TAG" ]]; then
-            RELEASE_TAG="$INPUT_TAG"
-            SHOULD_PUBLISH="true"
+          elif [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             if [[ "$INPUT_PRERELEASE" == "true" ]]; then
               IS_PRERELEASE="true"
             fi
             if [[ "$INPUT_DRAFT" == "true" ]]; then
               IS_DRAFT="true"
+            fi
+            if [[ "$INPUT_DRY_RUN" == "true" ]]; then
+              RELEASE_TAG="${INPUT_TAG:-dev-${FULL_SHA:0:7}}"
+            else
+              SHOULD_PUBLISH="true"
+              if [[ -n "$INPUT_TAG" ]]; then
+                RELEASE_TAG="$INPUT_TAG"
+              elif [[ "$IS_PRERELEASE" == "true" ]]; then
+                RELEASE_TAG="v${CARGO_VERSION}-pre.${FULL_SHA:0:7}"
+              else
+                RELEASE_TAG="v${CARGO_VERSION}"
+              fi
             fi
           else
             RELEASE_TAG="dev-${FULL_SHA:0:7}"
@@ -92,7 +109,6 @@ jobs:
             if [[ "$RELEASE_TAG" == *-* ]]; then
               IS_PRERELEASE="true"
             fi
-            CARGO_VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
             TAG_BASE="${RELEASE_TAG#v}"
             TAG_BASE="${TAG_BASE%%-*}"
             if [[ "$TAG_BASE" != "$CARGO_VERSION" ]]; then
