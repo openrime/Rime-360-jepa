@@ -12,8 +12,8 @@ use rime_360_jepa_core::{
     DownstreamTask, JepaShimEngine, ProviderLaunch, RunBundleWrite, TaskConfig, TierPreference,
     VitArch, VitWeights, compute_spherical_quality, create_jepa_gpu, default_tap_layers,
     download_catalog_model, list_available_models, list_local_heads, load_run_bundle,
-    resolve_model_path, resolve_models_root, run_external_provider, run_native_task,
-    save_run_bundle, serialize_features_safetensors,
+    load_vit_weights, resolve_model_path, resolve_models_root, run_external_provider,
+    run_native_task, save_run_bundle, serialize_features_safetensors,
 };
 use rime_360_jepa_pano::{MediaSource, StitchParams, stitch_erp_cpu};
 
@@ -63,7 +63,7 @@ enum Cmd {
     /// Extract CLS + [16,32,D] patch features (and optional 4-layer intermediate taps) as `.safetensors`.
     Encode {
         input: PathBuf,
-        /// Catalog model ID, path to `.safetensors`, or `deterministic:vit-s|vit-b|vit-l`.
+        /// Catalog model ID, path to `.safetensors`/`.gguf`, or `deterministic:vit-s|vit-b|vit-l`.
         #[arg(long)]
         model: String,
         #[arg(long)]
@@ -82,7 +82,7 @@ enum Cmd {
     /// Execute a Tier-A/B native downstream task or Tier-C external provider and save `jepa360-run-v1`.
     Run {
         input: PathBuf,
-        /// Catalog model ID, path to `.safetensors`, or `deterministic:vit-s|vit-b|vit-l`.
+        /// Catalog model ID, path to `.safetensors`/`.gguf`, or `deterministic:vit-s|vit-b|vit-l`.
         #[arg(long)]
         model: String,
         #[arg(long)]
@@ -176,7 +176,7 @@ fn load_shim(model_spec: &str, tier: TierPreference) -> Result<JepaShimEngine> {
             last_pct = pct;
         }
     })?;
-    JepaShimEngine::from_safetensors(gpu, model_spec.to_string(), &path)
+    JepaShimEngine::from_file(gpu, model_spec.to_string(), &path)
 }
 
 fn parse_frame_range(spec: Option<&str>, total_items: usize) -> Result<Vec<usize>> {
@@ -299,6 +299,8 @@ fn main() -> Result<()> {
                                 "id": m.id,
                                 "name": m.name,
                                 "arch": m.arch,
+                                "format": m.format_tag(),
+                                "filename": m.filename,
                                 "cached": m.is_cached(),
                                 "path": m.local_path,
                                 "bytes": m.expected_bytes,
@@ -727,7 +729,7 @@ fn main() -> Result<()> {
             let pref = TierPreference::from_cli_str(&tier)?;
             let gpu = create_jepa_gpu(pref)?;
             let (w, id) = match weights {
-                Some(p) => (VitWeights::from_safetensors(&p)?.0, p.display().to_string()),
+                Some(p) => (load_vit_weights(&p)?, p.display().to_string()),
                 None => (
                     VitWeights::deterministic(VitArch::from_slug(&arch)?),
                     format!("deterministic:{arch}"),

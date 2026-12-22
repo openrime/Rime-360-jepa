@@ -26,7 +26,7 @@ struct GuiCli {
     /// Optional input media file, image folder, or `jepa360-run-v1` bundle directory.
     input: Option<PathBuf>,
 
-    /// Catalog model ID, path to `.safetensors`, or `deterministic:vit-s|vit-b|vit-l`.
+    /// Catalog model ID, path to `.safetensors`/`.gguf`, or `deterministic:vit-s|vit-b|vit-l`.
     #[arg(long)]
     model: Option<String>,
 

@@ -6,7 +6,7 @@
 rime-360-jepa-app  (eframe 0.38 / egui-wgpu 0.38 / clap / rfd)
    ├── rime-360-jepa-pano  (rimescope-core, rimescope-io, telemetry-parser, libloading, wgpu 30)
    │      └── rime-360-jepa-core
-   └── rime-360-jepa-core  (jepa360-core, wgpu 30, safetensors, ureq, sha2 — ZERO UI / ZERO FFmpeg)
+   └── rime-360-jepa-core  (jepa360-core, wgpu 30, safetensors, native GGUF v2/v3, ureq, sha2 — ZERO UI / ZERO FFmpeg)
 ```
 
 All GPU crates unify on **`wgpu = "30"`**. The Studio GUI isolates its compute thread on a dedicated `jepa360_core::JepaGpu::new_headless()` device so Vulkan `VK_KHR_cooperative_matrix` (`WmmaCoopMat` -> `F16Subgroup` -> `PortableF32`) executes without competing with or stalling `eframe`'s 60fps render device.

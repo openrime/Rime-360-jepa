@@ -11,8 +11,8 @@ Standalone open-source Rust desktop workbench (**Studio**), headless CLI, and re
   - **Public/private boundary**: No `LicenseRef-Proprietary` source code is included. Optional user-supplied native RIMV telemetry libraries (`media_telemetry_rimv`) are dynamically loaded solely over the public `rimecut_telemetry_extension_v1` C ABI + `RMT1` binary transport (`RIME_TELEMETRY_EXT` or `extensions/`).
 - **Empty `models/` Directory & On-Demand Verified Downloads**:
   - Only `models/README.md` and `models/catalog.json` are tracked in Git.
-  - Pretrained 360-JEPA weights (`vits16`, `vitb16`, `vitl16` from `jethac/jepa360-vk@v0.1.0`) stream into `.part` files with cancellation, mandatory byte-size & SHA-256 verification, and atomic rename.
-  - Local `models/finetuned/*.safetensors` and `models/heads/*.safetensors` are auto-discovered.
+  - Pretrained 360-JEPA weights (`vits16`, `vits16-f16` / `vits16-q8_0` GGUF v3, `vitb16`, `vitl16` from `jethac/jepa360-vk@v0.1.0`) stream into `.part` files with cancellation, mandatory byte-size & SHA-256 verification, and atomic rename.
+  - Local `models/finetuned/*.{safetensors,gguf}` and `models/heads/*.safetensors` are auto-discovered.
 
 ## Workspace Layout
 
@@ -37,7 +37,7 @@ rime-360-jepa/
 
 ### Prerequisites
 - Rust 1.98+ (`edition = "2024"`)
-- For panoramic video containers (`.insv`, `.osv`, `.rimv`, `.lrp`, `.mp4`, `.mov`), put FFmpeg and `ffprobe` 5.1+ on `PATH`.
+- Optional (video containers only, used by `rime-360-jepa-pano` via `rimescope-io`): put FFmpeg and `ffprobe` 5.1+ on `PATH` when decoding `.insv`, `.osv`, `.rimv`, `.lrp`, `.mp4`, or `.mov`. Not required for `rime-360-jepa-core`, single/folder RGB images, or `jepa360-run-v1` bundles.
 - Vulkan 1.2+ (or DX12 / Metal) GPU for `jepa360-vk` acceleration (`WMMA` -> `F16Subgroup` -> `PortableF32` automatic fallback).
 
 ### Desktop Studio (`rime-360-jepa`)
@@ -68,9 +68,9 @@ Prebuilt `rime-360-jepa-cli` binaries for Windows (`x86_64-pc-windows-msvc`) —
 # Inspect Vulkan adapter & cooperative matrix WMMA tier
 cargo run --release --bin rime-360-jepa-cli -- info
 
-# List and download official 360-JEPA weights (SHA-256 verified)
+# List and download official 360-JEPA weights (SafeTensors or compact GGUF v3, SHA-256 verified)
 cargo run --release --bin rime-360-jepa-cli -- models list
-cargo run --release --bin rime-360-jepa-cli -- models download 360-jepa-c-distill-vits16
+cargo run --release --bin rime-360-jepa-cli -- models download 360-jepa-c-distill-vits16-q8_0
 
 # Export Neutral 2:1 Direct Stitch ERP PNG
 cargo run --release --bin rime-360-jepa-cli -- stitch clip.osv --out frame_erp.png --pts-us 1000000

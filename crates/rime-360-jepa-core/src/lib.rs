@@ -4,6 +4,7 @@
 //! on canonical equirectangular (ERP) images and feature tensors.
 
 pub mod catalog;
+pub mod gguf;
 pub mod metrics;
 pub mod provider;
 pub mod run_bundle;
@@ -14,6 +15,10 @@ pub use catalog::{
     DiscoveredHead, DiscoveredModel, DownloadProgress, ModelCatalog, ModelOrigin,
     PretrainedModelEntry, download_catalog_model, list_available_models, list_local_heads,
     load_catalog, resolve_model_path, resolve_models_root,
+};
+pub use gguf::{
+    GGUF_MAGIC, GgufFile, GgufMetaValue, GgufTensorInfo, is_gguf_path, load_vit_weights_from_gguf,
+    load_vit_weights_from_gguf_bytes,
 };
 pub use jepa360_core::{ComputeTier, JepaError, JepaGpu, StageProfile, VitArch, VitWeights};
 pub use metrics::{
@@ -31,7 +36,8 @@ pub use run_bundle::{
 };
 pub use shim::{
     BenchReport, JepaShimEngine, MultiTapOutput, SavedFeatures, TierPreference, create_jepa_gpu,
-    default_tap_layers, deserialize_features_safetensors, serialize_features_safetensors,
+    default_tap_layers, deserialize_features_safetensors, load_vit_weights,
+    serialize_features_safetensors,
 };
 pub use tasks::{
     DownstreamTask, EquivarianceReport, HeadStatus, HeadingRecoveryReport, RetrievalMatch,
