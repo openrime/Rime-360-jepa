@@ -110,24 +110,16 @@ jobs:
           echo "Resolved release_tag=$RELEASE_TAG should_publish=$SHOULD_PUBLISH is_prerelease=$IS_PRERELEASE is_draft=$IS_DRAFT"
 
   build:
-    name: Build CLI (${{ matrix.target }})
+    name: Build CLI (x86_64-pc-windows-msvc)
     needs: prepare
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            archive_ext: tar.gz
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            archive_ext: zip
+    runs-on: windows-latest
+    env:
+      TARGET: x86_64-pc-windows-msvc
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
       - name: Build rime-360-jepa-cli (release, headless)
         run: >-
@@ -135,53 +127,11 @@ jobs:
           --package rime-360-jepa-app
           --no-default-features
           --bin rime-360-jepa-cli
-          --target ${{ matrix.target }}
-      - name: Package & smoke-test Linux CLI archive
-        if: runner.os == 'Linux'
-        shell: bash
-        env:
-          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
-          BIN="target/${TARGET}/release/rime-360-jepa-cli"
-          test -f "$BIN"
-
-          ldd "$BIN"
-          if ldd "$BIN" | grep -iE 'libgtk|libgdk|libX11|libxcb|libwayland'; then
-            echo "::error::Headless CLI binary unexpectedly dynamically links desktop GUI libraries"
-            exit 1
-          fi
-
-          STAGE_NAME="rime-360-jepa-cli-${RELEASE_TAG}-${TARGET}"
-          STAGE_DIR="dist/${STAGE_NAME}"
-          ARCHIVE_PATH="dist/${STAGE_NAME}.tar.gz"
-          rm -rf "$STAGE_DIR" "$ARCHIVE_PATH"
-          mkdir -p "$STAGE_DIR"
-
-          cp "$BIN" "$STAGE_DIR/rime-360-jepa-cli"
-          chmod +x "$STAGE_DIR/rime-360-jepa-cli"
-          cp LICENSE THIRD_PARTY_NOTICES.md README.md "$STAGE_DIR/"
-          tar -C dist -czf "$ARCHIVE_PATH" "$STAGE_NAME"
-
-          SMOKE_DIR=$(mktemp -d)
-          trap 'rm -rf "$SMOKE_DIR"' EXIT
-          tar -xzf "$ARCHIVE_PATH" -C "$SMOKE_DIR"
-          EXTRACTED_BIN="${SMOKE_DIR}/${STAGE_NAME}/rime-360-jepa-cli"
-          VERSION_OUT=$("$EXTRACTED_BIN" --version)
-          echo "$VERSION_OUT"
-          grep -Fq "rime-360-jepa-cli" <<< "$VERSION_OUT"
-          "$EXTRACTED_BIN" --help >/dev/null
-          (
-            cd "$SMOKE_DIR"
-            "$EXTRACTED_BIN" models list --json | python3 -c 'import json, sys; d = json.load(sys.stdin); assert len(d["models"]) >= 3, d; print("Smoke OK:", len(d["models"]), "models")'
-          )
+          --target x86_64-pc-windows-msvc
       - name: Package & smoke-test Windows CLI archive
-        if: runner.os == 'Windows'
         shell: pwsh
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-          TARGET: ${{ matrix.target }}
         run: |
           $ErrorActionPreference = 'Stop'
           $bin = "target\$env:TARGET\release\rime-360-jepa-cli.exe"
@@ -229,8 +179,8 @@ jobs:
       - name: Upload CLI archive artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cli-archive-${{ matrix.target }}
-          path: dist/rime-360-jepa-cli-${{ needs.prepare.outputs.release_tag }}-${{ matrix.target }}.${{ matrix.archive_ext }}
+          name: cli-archive-x86_64-pc-windows-msvc
+          path: dist/rime-360-jepa-cli-${{ needs.prepare.outputs.release_tag }}-x86_64-pc-windows-msvc.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -239,24 +189,22 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Download platform CLI archives
+      - name: Download Windows CLI archive
         uses: actions/download-artifact@v4
         with:
           pattern: cli-archive-*
           path: release-assets
           merge-multiple: true
-      - name: Verify archives and generate SHA256SUMS.txt
+      - name: Verify archive and generate SHA256SUMS.txt
         shell: bash
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
         run: |
           set -euo pipefail
           cd release-assets
-          LINUX_ASSET="rime-360-jepa-cli-${RELEASE_TAG}-x86_64-unknown-linux-gnu.tar.gz"
           WINDOWS_ASSET="rime-360-jepa-cli-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip"
-          test -f "$LINUX_ASSET"
           test -f "$WINDOWS_ASSET"
-          sha256sum "$LINUX_ASSET" "$WINDOWS_ASSET" > SHA256SUMS.txt
+          sha256sum "$WINDOWS_ASSET" > SHA256SUMS.txt
           cat SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
       - name: Upload bundled release assets
@@ -292,7 +240,6 @@ jobs:
         run: |
           set -euo pipefail
           ASSETS=(
-            "release-assets/rime-360-jepa-cli-${RELEASE_TAG}-x86_64-unknown-linux-gnu.tar.gz"
             "release-assets/rime-360-jepa-cli-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip"
             "release-assets/SHA256SUMS.txt"
           )
@@ -308,7 +255,7 @@ jobs:
               --repo "$GITHUB_REPOSITORY"
               --title "rime-360-jepa-cli ${RELEASE_TAG}"
               --generate-notes
-              --notes 'Prebuilt headless `rime-360-jepa-cli` binaries for Linux (`x86_64-unknown-linux-gnu`) and Windows (`x86_64-pc-windows-msvc`). Verify downloads with `sha256sum -c SHA256SUMS.txt`.'
+              --notes 'Prebuilt headless `rime-360-jepa-cli` binary for Windows (`x86_64-pc-windows-msvc`). Verify downloads with `SHA256SUMS.txt`.'
             )
             if [[ "$EVENT_NAME" == "push" ]]; then
               CREATE_ARGS+=(--verify-tag)
