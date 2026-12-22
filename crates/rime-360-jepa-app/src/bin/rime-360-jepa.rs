@@ -97,6 +97,7 @@ fn main() -> Result<()> {
             .with_inner_size([1440.0, 900.0])
             .with_drag_and_drop(true),
         renderer: eframe::Renderer::Wgpu,
+        system_font_fallback: true,
         ..Default::default()
     };
 
