@@ -42,6 +42,8 @@ rime-360-jepa/
 
 ### Desktop Studio (`rime-360-jepa`)
 
+Prebuilt `rime-360-jepa` Desktop Studio binaries for Windows (`x86_64-pc-windows-msvc`) — together with `SHA256SUMS-desktop.txt` — are built and published to GitHub Releases by [`.github/workflows/release-desktop.yml`](.github/workflows/release-desktop.yml) on version tags (`v*`) or manual `workflow_dispatch` (which defaults to `v<Cargo.toml version>`, or `v<version>-pre.<sha>` when `prerelease` is checked, unless `dry_run` is enabled).
+
 ```sh
 # Launch empty Studio (drag-and-drop video, image/folder, or jepa360-run-v1 bundle)
 cargo run --release --bin rime-360-jepa

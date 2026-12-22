@@ -73,6 +73,31 @@ fn cli_models_list_and_stitch_work_headless() -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "gui")]
+#[test]
+fn desktop_binary_reports_version_and_help_headless() -> Result<()> {
+    let bin = PathBuf::from(env!("CARGO_BIN_EXE_rime-360-jepa"));
+    let ver = Command::new(&bin).arg("--version").output()?;
+    assert!(
+        ver.status.success(),
+        "desktop --version failed: {}",
+        String::from_utf8_lossy(&ver.stderr)
+    );
+    let ver_stdout = String::from_utf8_lossy(&ver.stdout);
+    assert!(
+        ver_stdout.contains(env!("CARGO_PKG_VERSION")),
+        "unexpected desktop --version output: {ver_stdout}"
+    );
+
+    let help = Command::new(&bin).arg("--help").output()?;
+    assert!(
+        help.status.success(),
+        "desktop --help failed: {}",
+        String::from_utf8_lossy(&help.stderr)
+    );
+    Ok(())
+}
+
 #[test]
 fn gpu_hardware_cli_encode_run_eval_and_bench() -> Result<()> {
     // Check if a GPU adapter is available on this runner

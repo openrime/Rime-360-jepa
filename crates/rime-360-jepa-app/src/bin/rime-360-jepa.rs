@@ -16,6 +16,7 @@ use rime_360_jepa_pano::ProjectionPreset;
 #[derive(Parser)]
 #[command(
     name = "rime-360-jepa",
+    version,
     about = "360-JEPA Panoramic Restoration, Perception & Spherical Representation Studio"
 )]
 struct GuiCli {
