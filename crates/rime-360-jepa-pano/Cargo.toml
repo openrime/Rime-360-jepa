@@ -1,0 +1,23 @@
+[package]
+name = "rime-360-jepa-pano"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Three-vendor dual-fisheye calibration, Direct Stitch GPU/CPU neutral ERP tap, RimeCut multi-projection camera, and unified media sources"
+
+[dependencies]
+anyhow.workspace = true
+bytemuck.workspace = true
+image.workspace = true
+libloading.workspace = true
+pollster.workspace = true
+rime-360-jepa-core.workspace = true
+rimescope-core.workspace = true
+rimescope-io.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+telemetry-parser.workspace = true
+thiserror.workspace = true
+wgpu.workspace = true
