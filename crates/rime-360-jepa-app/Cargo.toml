@@ -6,9 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 description = "360-JEPA desktop Studio GUI (rime-360-jepa) and headless CLI (rime-360-jepa-cli)"
 
+[features]
+default = ["gui"]
+gui = ["dep:eframe", "dep:egui", "dep:egui-wgpu", "dep:rfd"]
+
 [[bin]]
 name = "rime-360-jepa"
 path = "src/bin/rime-360-jepa.rs"
+required-features = ["gui"]
 
 [[bin]]
 name = "rime-360-jepa-cli"
@@ -18,13 +23,13 @@ path = "src/bin/rime-360-jepa-cli.rs"
 anyhow.workspace = true
 bytemuck.workspace = true
 clap.workspace = true
-eframe.workspace = true
-egui.workspace = true
-egui-wgpu.workspace = true
+eframe = { workspace = true, optional = true }
+egui = { workspace = true, optional = true }
+egui-wgpu = { workspace = true, optional = true }
 image.workspace = true
 jepa360-core.workspace = true
 pollster.workspace = true
-rfd.workspace = true
+rfd = { workspace = true, optional = true }
 rime-360-jepa-core.workspace = true
 rime-360-jepa-pano.workspace = true
 rimescope-core.workspace = true

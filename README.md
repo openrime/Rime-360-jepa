@@ -60,6 +60,8 @@ cargo run --release --bin rime-360-jepa -- compare run_dinov3/ run_jepa360/ --pr
 
 ### Headless CLI (`rime-360-jepa-cli`)
 
+Prebuilt `rime-360-jepa-cli` binaries for Linux (`x86_64-unknown-linux-gnu`) and Windows (`x86_64-pc-windows-msvc`) — together with `SHA256SUMS.txt` — are built and published to GitHub Releases by [`.github/workflows/release-cli.yml`](.github/workflows/release-cli.yml) on version tags (`v*`) or manual dispatch. To build the headless CLI locally without GUI dependencies, run `cargo build --release -p rime-360-jepa-app --no-default-features --bin rime-360-jepa-cli`.
+
 ```sh
 # Inspect Vulkan adapter & cooperative matrix WMMA tier
 cargo run --release --bin rime-360-jepa-cli -- info
