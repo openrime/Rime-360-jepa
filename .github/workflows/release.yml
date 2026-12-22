@@ -1,4 +1,4 @@
-name: Release CLI
+name: Release
 
 on:
   push:
@@ -28,18 +28,16 @@ on:
         default: false
   pull_request:
     paths:
-      - '.github/workflows/release-cli.yml'
+      - '.github/workflows/release.yml'
       - 'Cargo.toml'
       - 'Cargo.lock'
-      - 'crates/rime-360-jepa-app/Cargo.toml'
-      - 'crates/rime-360-jepa-app/src/bin/rime-360-jepa-cli.rs'
-      - 'crates/rime-360-jepa-app/src/lib.rs'
+      - 'crates/rime-360-jepa-app/**'
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-cli-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -126,7 +124,7 @@ jobs:
           echo "Resolved release_tag=$RELEASE_TAG should_publish=$SHOULD_PUBLISH is_prerelease=$IS_PRERELEASE is_draft=$IS_DRAFT"
 
   build:
-    name: Build CLI (x86_64-pc-windows-msvc)
+    name: Build Windows Desktop + CLI (x86_64-pc-windows-msvc)
     needs: prepare
     runs-on: windows-latest
     env:
@@ -137,50 +135,67 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
-      - name: Build rime-360-jepa-cli (release, headless)
+      - name: Build rime-360-jepa Desktop Studio + CLI (release)
         run: >-
           cargo build --release --locked
           --package rime-360-jepa-app
-          --no-default-features
+          --features gui
+          --bin rime-360-jepa
           --bin rime-360-jepa-cli
           --target x86_64-pc-windows-msvc
-      - name: Package & smoke-test Windows CLI archive
+      - name: Package & smoke-test Windows Desktop + CLI archive
         shell: pwsh
         env:
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $bin = "target\$env:TARGET\release\rime-360-jepa-cli.exe"
-          if (-not (Test-Path -LiteralPath $bin)) {
-            throw "Missing release binary: $bin"
+          $desktopBin = "target\$env:TARGET\release\rime-360-jepa.exe"
+          $cliBin = "target\$env:TARGET\release\rime-360-jepa-cli.exe"
+          if (-not (Test-Path -LiteralPath $desktopBin)) {
+            throw "Missing desktop release binary: $desktopBin"
+          }
+          if (-not (Test-Path -LiteralPath $cliBin)) {
+            throw "Missing CLI release binary: $cliBin"
           }
 
-          $stageName = "rime-360-jepa-cli-$env:RELEASE_TAG-$env:TARGET"
+          $stageName = "rime-360-jepa-$env:RELEASE_TAG-$env:TARGET"
           $stageDir = Join-Path 'dist' $stageName
           $archivePath = Join-Path 'dist' "$stageName.zip"
           if (Test-Path -LiteralPath $stageDir) { Remove-Item -Recurse -Force -LiteralPath $stageDir }
           if (Test-Path -LiteralPath $archivePath) { Remove-Item -Force -LiteralPath $archivePath }
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
 
-          Copy-Item -LiteralPath $bin -Destination (Join-Path $stageDir 'rime-360-jepa-cli.exe')
+          Copy-Item -LiteralPath $desktopBin -Destination (Join-Path $stageDir 'rime-360-jepa.exe')
+          Copy-Item -LiteralPath $cliBin -Destination (Join-Path $stageDir 'rime-360-jepa-cli.exe')
           Copy-Item -LiteralPath 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md' -Destination $stageDir
           Compress-Archive -Path $stageDir -DestinationPath $archivePath -Force
 
-          $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("rime-cli-smoke-" + [System.Guid]::NewGuid().ToString('N'))
+          $smokeDir = Join-Path ([System.IO.Path]::GetTempPath()) ("rime-release-smoke-" + [System.Guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Force -Path $smokeDir | Out-Null
           try {
             Expand-Archive -LiteralPath $archivePath -DestinationPath $smokeDir -Force
-            $extractedBin = Join-Path $smokeDir "$stageName\rime-360-jepa-cli.exe"
-            $versionOut = & $extractedBin --version
-            if ($LASTEXITCODE -ne 0) { throw "--version exited with $LASTEXITCODE" }
-            Write-Host $versionOut
-            if ($versionOut -notmatch 'rime-360-jepa-cli') { throw "Unexpected --version output: $versionOut" }
-            & $extractedBin --help | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "--help exited with $LASTEXITCODE" }
+
+            $extractedDesktop = Join-Path $smokeDir "$stageName\rime-360-jepa.exe"
+            $desktopVer = & $extractedDesktop --version
+            if ($LASTEXITCODE -ne 0) { throw "desktop --version exited with $LASTEXITCODE" }
+            Write-Host $desktopVer
+            if ($desktopVer -notmatch 'rime-360-jepa') { throw "Unexpected desktop --version output: $desktopVer" }
+            & $extractedDesktop --help | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "desktop --help exited with $LASTEXITCODE" }
+            & $extractedDesktop compare --help | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "desktop compare --help exited with $LASTEXITCODE" }
+
+            $extractedCli = Join-Path $smokeDir "$stageName\rime-360-jepa-cli.exe"
+            $cliVer = & $extractedCli --version
+            if ($LASTEXITCODE -ne 0) { throw "cli --version exited with $LASTEXITCODE" }
+            Write-Host $cliVer
+            if ($cliVer -notmatch 'rime-360-jepa-cli') { throw "Unexpected cli --version output: $cliVer" }
+            & $extractedCli --help | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "cli --help exited with $LASTEXITCODE" }
             Push-Location $smokeDir
             try {
-              $jsonLines = & $extractedBin models list --json
-              if ($LASTEXITCODE -ne 0) { throw "models list --json exited with $LASTEXITCODE" }
+              $jsonLines = & $extractedCli models list --json
+              if ($LASTEXITCODE -ne 0) { throw "cli models list --json exited with $LASTEXITCODE" }
             } finally {
               Pop-Location
             }
@@ -188,15 +203,15 @@ jobs:
             if ($parsed.models.Count -lt 3) {
               throw "Expected at least 3 embedded models, got $($parsed.models.Count)"
             }
-            Write-Host "Smoke OK: $($parsed.models.Count) models"
+            Write-Host "Desktop + CLI smoke OK ($($parsed.models.Count) models)"
           } finally {
             Remove-Item -Recurse -Force -LiteralPath $smokeDir -ErrorAction SilentlyContinue
           }
-      - name: Upload CLI archive artifact
+      - name: Upload Windows release archive artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cli-archive-x86_64-pc-windows-msvc
-          path: dist/rime-360-jepa-cli-${{ needs.prepare.outputs.release_tag }}-x86_64-pc-windows-msvc.zip
+          name: release-archive-x86_64-pc-windows-msvc
+          path: dist/rime-360-jepa-${{ needs.prepare.outputs.release_tag }}-x86_64-pc-windows-msvc.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -205,10 +220,10 @@ jobs:
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Download Windows CLI archive
+      - name: Download Windows release archive
         uses: actions/download-artifact@v4
         with:
-          pattern: cli-archive-*
+          pattern: release-archive-*
           path: release-assets
           merge-multiple: true
       - name: Verify archive and generate SHA256SUMS.txt
@@ -218,7 +233,7 @@ jobs:
         run: |
           set -euo pipefail
           cd release-assets
-          WINDOWS_ASSET="rime-360-jepa-cli-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip"
+          WINDOWS_ASSET="rime-360-jepa-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip"
           test -f "$WINDOWS_ASSET"
           sha256sum "$WINDOWS_ASSET" > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -226,7 +241,7 @@ jobs:
       - name: Upload bundled release assets
         uses: actions/upload-artifact@v4
         with:
-          name: cli-release-bundle
+          name: release-bundle
           path: release-assets/
           if-no-files-found: error
           retention-days: 14
@@ -242,7 +257,7 @@ jobs:
       - name: Download bundled release assets
         uses: actions/download-artifact@v4
         with:
-          name: cli-release-bundle
+          name: release-bundle
           path: release-assets
       - name: Create or update GitHub Release
         shell: bash
@@ -256,7 +271,7 @@ jobs:
         run: |
           set -euo pipefail
           ASSETS=(
-            "release-assets/rime-360-jepa-cli-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip"
+            "release-assets/rime-360-jepa-${RELEASE_TAG}-x86_64-pc-windows-msvc.zip"
             "release-assets/SHA256SUMS.txt"
           )
           for asset in "${ASSETS[@]}"; do
@@ -264,14 +279,14 @@ jobs:
           done
 
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; uploading CLI assets..."
+            echo "Release $RELEASE_TAG already exists; uploading release assets..."
             gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${ASSETS[@]}"
           else
             CREATE_ARGS=(
               --repo "$GITHUB_REPOSITORY"
-              --title "rime-360-jepa-cli ${RELEASE_TAG}"
+              --title "rime-360-jepa ${RELEASE_TAG}"
               --generate-notes
-              --notes 'Prebuilt headless `rime-360-jepa-cli` binary for Windows (`x86_64-pc-windows-msvc`). Verify downloads with `SHA256SUMS.txt`.'
+              --notes 'Prebuilt Windows (`x86_64-pc-windows-msvc`) bundle containing Desktop Studio (`rime-360-jepa.exe`) and Headless CLI (`rime-360-jepa-cli.exe`). Verify downloads with `SHA256SUMS.txt`.'
             )
             if [[ "$EVENT_NAME" == "push" ]]; then
               CREATE_ARGS+=(--verify-tag)
@@ -284,12 +299,5 @@ jobs:
             if [[ "$IS_DRAFT" == "true" ]]; then
               CREATE_ARGS+=(--draft)
             fi
-            if ! gh release create "$RELEASE_TAG" "${CREATE_ARGS[@]}" "${ASSETS[@]}"; then
-              if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-                echo "Release $RELEASE_TAG was created concurrently; uploading CLI assets..."
-                gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${ASSETS[@]}"
-              else
-                exit 1
-              fi
-            fi
+            gh release create "$RELEASE_TAG" "${CREATE_ARGS[@]}" "${ASSETS[@]}"
           fi
