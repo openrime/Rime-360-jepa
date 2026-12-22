@@ -40,9 +40,11 @@ rime-360-jepa/
 - For panoramic video containers (`.insv`, `.osv`, `.rimv`, `.lrp`, `.mp4`, `.mov`), put FFmpeg and `ffprobe` 5.1+ on `PATH`.
 - Vulkan 1.2+ (or DX12 / Metal) GPU for `jepa360-vk` acceleration (`WMMA` -> `F16Subgroup` -> `PortableF32` automatic fallback).
 
-### Desktop Studio (`rime-360-jepa`)
+### Prebuilt Releases (Windows Desktop + CLI)
 
-Prebuilt `rime-360-jepa` Desktop Studio binaries for Windows (`x86_64-pc-windows-msvc`) — together with `SHA256SUMS-desktop.txt` — are built and published to GitHub Releases by [`.github/workflows/release-desktop.yml`](.github/workflows/release-desktop.yml) on version tags (`v*`) or manual `workflow_dispatch` (which defaults to `v<Cargo.toml version>`, or `v<version>-pre.<sha>` when `prerelease` is checked, unless `dry_run` is enabled).
+Prebuilt Windows (`x86_64-pc-windows-msvc`) archives bundling both Desktop Studio (`rime-360-jepa.exe`) and Headless CLI (`rime-360-jepa-cli.exe`) — together with `SHA256SUMS.txt` — are built and published to GitHub Releases by [`.github/workflows/release.yml`](.github/workflows/release.yml) on version tags (`v*`) or manual `workflow_dispatch` (which defaults to `v<Cargo.toml version>`, or `v<version>-pre.<sha>` when `prerelease` is checked, unless `dry_run` is enabled).
+
+### Desktop Studio (`rime-360-jepa`)
 
 ```sh
 # Launch empty Studio (drag-and-drop video, image/folder, or jepa360-run-v1 bundle)
@@ -62,7 +64,7 @@ cargo run --release --bin rime-360-jepa -- compare run_dinov3/ run_jepa360/ --pr
 
 ### Headless CLI (`rime-360-jepa-cli`)
 
-Prebuilt `rime-360-jepa-cli` binaries for Windows (`x86_64-pc-windows-msvc`) — together with `SHA256SUMS.txt` — are built and published to GitHub Releases by [`.github/workflows/release-cli.yml`](.github/workflows/release-cli.yml) on version tags (`v*`) or manual `workflow_dispatch` (which defaults to `v<Cargo.toml version>`, or `v<version>-pre.<sha>` when `prerelease` is checked, unless `dry_run` is enabled). To build the headless CLI locally without GUI dependencies, run `cargo build --release -p rime-360-jepa-app --no-default-features --bin rime-360-jepa-cli`.
+To build the headless CLI locally without GUI dependencies, run `cargo build --release -p rime-360-jepa-app --no-default-features --bin rime-360-jepa-cli`.
 
 ```sh
 # Inspect Vulkan adapter & cooperative matrix WMMA tier
