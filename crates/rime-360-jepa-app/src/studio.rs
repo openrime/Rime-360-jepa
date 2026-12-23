@@ -51,7 +51,9 @@ impl Default for StudioLaunchConfig {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+const INSPECTOR_DEFAULT_WIDTH: f32 = 400.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InspectorTab {
     SourceStitch,
     Camera,
@@ -59,7 +61,25 @@ enum InspectorTab {
     MetricsExport,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+impl InspectorTab {
+    const ALL: [Self; 4] = [
+        Self::SourceStitch,
+        Self::Camera,
+        Self::Jepa,
+        Self::MetricsExport,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::SourceStitch => "Source & Stitch",
+            Self::Camera => "Camera",
+            Self::Jepa => "360-JEPA",
+            Self::MetricsExport => "Metrics & Export",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InferenceCadence {
     Live,
     OnSeek,
@@ -67,11 +87,13 @@ enum InferenceCadence {
 }
 
 impl InferenceCadence {
+    const ALL: [Self; 3] = [Self::Live, Self::OnSeek, Self::Manual];
+
     fn label(self) -> &'static str {
         match self {
-            Self::Live => "Live 实时",
-            Self::OnSeek => "On-Seek 静帧跟随",
-            Self::Manual => "Manual 手动",
+            Self::Live => "Live",
+            Self::OnSeek => "On-Seek",
+            Self::Manual => "Manual",
         }
     }
 }
@@ -824,21 +846,12 @@ impl StudioApp {
         }
         egui::Panel::right("studio_inspector")
             .resizable(true)
-            .default_size(340.0)
+            .default_size(INSPECTOR_DEFAULT_WIDTH)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(
-                        &mut self.inspector_tab,
-                        InspectorTab::SourceStitch,
-                        "源与拼接",
-                    );
-                    ui.selectable_value(&mut self.inspector_tab, InspectorTab::Camera, "投影相机");
-                    ui.selectable_value(&mut self.inspector_tab, InspectorTab::Jepa, "360-JEPA");
-                    ui.selectable_value(
-                        &mut self.inspector_tab,
-                        InspectorTab::MetricsExport,
-                        "指标与导出",
-                    );
+                ui.horizontal_wrapped(|ui| {
+                    for tab in InspectorTab::ALL {
+                        ui.selectable_value(&mut self.inspector_tab, tab, tab.label());
+                    }
                 });
                 ui.separator();
 
@@ -868,7 +881,7 @@ impl StudioApp {
         }
 
         ui.separator();
-        ui.checkbox(&mut self.swap_eyes, "Swap Eyes (互换前后目)");
+        ui.checkbox(&mut self.swap_eyes, "Swap Eyes (Front / Rear)");
         ui.checkbox(&mut self.stabilize, "IMU Horizon Stabilization (S)");
         ui.checkbox(
             &mut self.show_erp_grid,
@@ -1082,11 +1095,7 @@ impl StudioApp {
         ui.separator();
         ui.label(RichText::new("Inference Cadence").strong());
         ui.horizontal(|ui| {
-            for c in [
-                InferenceCadence::Live,
-                InferenceCadence::OnSeek,
-                InferenceCadence::Manual,
-            ] {
+            for c in InferenceCadence::ALL {
                 ui.selectable_value(&mut self.cadence, c, c.label());
             }
         });
@@ -1873,15 +1882,18 @@ impl eframe::App for StudioApp {
 
 #[cfg(test)]
 mod tests {
+    use super::{INSPECTOR_DEFAULT_WIDTH, InferenceCadence, InspectorTab};
+
+    const STUDIO_UI_SYMBOLS: &[char] = &['°', '±', '·', '×', 'Δ', 'α', '–', '↔', '▶', '◀'];
+
     #[test]
     fn builtin_fonts_cover_all_studio_ui_symbols() {
         let ctx = egui::Context::default();
-        let symbols = ['°', '±', '·', '×', 'Δ', 'α', '–', '↔', '▶', '◀'];
         let mut out = ctx.run_ui(Default::default(), |ui| {
             ui.fonts_mut(|fonts| {
                 for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
                     let font_id = egui::FontId::new(14.0, family.clone());
-                    for ch in symbols {
+                    for &ch in STUDIO_UI_SYMBOLS {
                         assert!(
                             fonts.has_glyph(&font_id, ch),
                             "missing glyph for {ch:?} (U+{:04X}) in {family:?}",
@@ -1892,5 +1904,95 @@ mod tests {
             });
         });
         out.textures_delta.clear();
+    }
+
+    #[test]
+    fn desktop_ui_labels_and_sources_are_english_only() {
+        for tab in InspectorTab::ALL {
+            let label = tab.label();
+            assert!(!label.is_empty());
+            assert!(
+                label.is_ascii(),
+                "inspector tab {tab:?} label must be ASCII English, got {label:?}"
+            );
+        }
+        for cadence in InferenceCadence::ALL {
+            let label = cadence.label();
+            assert!(!label.is_empty());
+            assert!(
+                label.is_ascii(),
+                "inference cadence {cadence:?} label must be ASCII English, got {label:?}"
+            );
+        }
+
+        let desktop_sources = [
+            ("src/lib.rs", include_str!("lib.rs")),
+            ("src/studio.rs", include_str!("studio.rs")),
+            ("src/viewport.rs", include_str!("viewport.rs")),
+            ("src/worker.rs", include_str!("worker.rs")),
+            (
+                "src/bin/rime-360-jepa.rs",
+                include_str!("bin/rime-360-jepa.rs"),
+            ),
+        ];
+        for (path, src) in desktop_sources {
+            for (line_idx, line) in src.lines().enumerate() {
+                for ch in line.chars() {
+                    assert!(
+                        ch.is_ascii() || STUDIO_UI_SYMBOLS.contains(&ch),
+                        "non-English or unlisted non-ASCII char {ch:?} (U+{:04X}) in {path}:{}",
+                        ch as u32,
+                        line_idx + 1
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inspector_tabs_fit_single_row_at_default_width() {
+        let ctx = egui::Context::default();
+        let raw = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::Vec2::new(1440.0, 900.0),
+            )),
+            ..Default::default()
+        };
+        let mut active_tab = InspectorTab::Jepa;
+        let mut tab_rects = Vec::new();
+        let mut panel_rect = egui::Rect::NOTHING;
+        let mut out = ctx.run_ui(raw, |ui| {
+            let resp = egui::Panel::right("studio_inspector")
+                .resizable(true)
+                .default_size(INSPECTOR_DEFAULT_WIDTH)
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for tab in InspectorTab::ALL {
+                            let r = ui.selectable_value(&mut active_tab, tab, tab.label());
+                            tab_rects.push((tab, r.rect));
+                        }
+                    });
+                });
+            panel_rect = resp.response.rect;
+        });
+        out.textures_delta.clear();
+
+        assert_eq!(tab_rects.len(), InspectorTab::ALL.len());
+        let first_top = tab_rects[0].1.top();
+        for (tab, rect) in &tab_rects {
+            assert!(
+                (rect.top() - first_top).abs() < 1.0,
+                "inspector tab {tab:?} wrapped onto a second row: top={} vs first_top={} (panel={panel_rect:?}, tabs={tab_rects:?})",
+                rect.top(),
+                first_top
+            );
+            assert!(
+                rect.right() <= panel_rect.right(),
+                "inspector tab {tab:?} overflowed right panel: right={} > panel_right={} (panel={panel_rect:?}, tabs={tab_rects:?})",
+                rect.right(),
+                panel_rect.right()
+            );
+        }
     }
 }
