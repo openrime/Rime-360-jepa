@@ -2,6 +2,10 @@
 
 Standalone open-source Rust desktop workbench (**Studio**), headless CLI, and reusable compute library for **360° panoramic image restoration, panoramic perception, and spherical representation diagnostics** powered by [`jethac/jepa360-vk`](https://github.com/jethac/jepa360-vk) (`wgpu 30` / Vulkan `VK_KHR_cooperative_matrix`).
 
+![rime-360-jepa Studio running 360-JEPA PCA-RGB feature visualization in ERP Wipe comparison mode on Vulkan](docs/images/screenshots-01.jpg)
+
+*`rime-360-jepa` Studio displaying an `INSV` 360° panorama in ERP Wipe compare mode (`RGB` vs. `360-jepa-c-distill-vits16` `PCA-RGB` features on Vulkan `wmma_coopmat`).*
+
 ## Key Architecture Highlights
 
 - **Strict Ecosystem Boundaries**:
